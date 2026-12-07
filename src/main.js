@@ -285,7 +285,7 @@ document.getElementById("relayout-button").addEventListener("click", () => {
 });
 
 document.getElementById("reset-button").addEventListener("click", () => {
-  if (renderer) renderer.getCamera().animatedReset();
+  if (renderer) renderer.getCamera().reset();
 });
 
 reloadButton.addEventListener("click", load);
