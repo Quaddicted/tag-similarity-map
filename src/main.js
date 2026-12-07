@@ -5,8 +5,6 @@ const BASE_QUERY = '+tags:"game=quake" +tags:"game_mode=singleplayer"';
 const PAGE_SIZE = 500;
 const FIELDS = "sha256,tags,description";
 const CANONICAL_BASE = "https://www.quaddicted.com/db/v2/maps/";
-const SIMILARITY_THRESHOLD = 0.25;
-const TOP_K = 5;
 const FA2_ITERATIONS = 200;
 
 const statusEl = document.getElementById("status");
@@ -60,22 +58,26 @@ async function fetchAllPackages() {
   return packages;
 }
 
-function runWorker(packages, threshold, topK) {
+function runWorker(packages, threshold, topK, onMessage) {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
     worker.onmessage = (event) => {
       if (event.data.error) {
         reject(new Error(event.data.error));
-      } else {
-        resolve(event.data);
+        worker.terminate();
+        return;
       }
-      worker.terminate();
+      if (event.data.type === "done") {
+        resolve(event.data);
+        worker.terminate();
+        return;
+      }
+      onMessage(event.data);
     };
     worker.onerror = (event) => {
       reject(new Error(event.message));
       worker.terminate();
     };
-    statusEl.textContent = "computing similarity and layout…";
     worker.postMessage({
       packages: packages.map((p) => ({ id: p.sha256, tags: p.tags })),
       threshold,
@@ -106,28 +108,11 @@ function buildTooltip(attrs) {
 }
 
 let renderer = null;
+let graph = null;
+let nodeIds = [];
 let currentSearch = "";
 let cachedPackages = null;
 let computing = false;
-
-async function computeAndRender() {
-  if (!cachedPackages || computing) return;
-  computing = true;
-  reloadButton.disabled = true;
-  try {
-    const threshold = Math.min(Math.max(Number(thresholdInput.value) || 0, 0), 1);
-    const topK = Math.min(Math.max(Number(topkInput.value) || 1, 1), 20);
-    const result = await runWorker(cachedPackages, threshold, topK);
-    await render(cachedPackages, result);
-    statusEl.textContent =
-      `${cachedPackages.length} packages, ${result.edges.length} edges`;
-  } catch (err) {
-    statusEl.textContent = `error: ${err.message}`;
-  } finally {
-    computing = false;
-    reloadButton.disabled = false;
-  }
-}
 
 function applySearch() {
   if (!renderer) return;
@@ -148,30 +133,28 @@ async function waitForContainerHeight() {
   }
 }
 
-async function render(packages, result) {
-  await waitForContainerHeight();
+async function initGraph({ edges, degrees }) {
   const [{ default: Sigma }, { Graph }] = await Promise.all([
     import("sigma"),
     import("graphology"),
   ]);
 
-  const byId = new Map(packages.map((p) => [p.sha256, p]));
-  const graph = new Graph({ multi: false, type: "directed" });
-  for (const node of result.nodes) {
-    const pkg = byId.get(node.id);
-    graph.addNode(node.id, {
-      label: tagValue(pkg.tags, "filename")[0] ?? node.id.slice(0, 8),
-      x: node.x,
-      y: node.y,
-      size: Math.max(2 + (result.degrees[node.id] ?? 0) * 0.8, 2),
+  graph = new Graph({ multi: false, type: "directed" });
+  nodeIds = cachedPackages.map((p) => p.sha256);
+  for (const pkg of cachedPackages) {
+    graph.addNode(pkg.sha256, {
+      label: tagValue(pkg.tags, "filename")[0] ?? pkg.sha256.slice(0, 8),
+      x: 0,
+      y: 0,
+      size: Math.max(2 + (degrees[pkg.sha256] ?? 0) * 0.8, 2),
       color: tagColor(pkg.tags),
       tags: pkg.tags,
       description: pkg.description ?? "",
-      page: CANONICAL_BASE + node.id,
+      page: CANONICAL_BASE + pkg.sha256,
       searchText: `${tagValue(pkg.tags, "filename")[0] ?? ""} ${tagValue(pkg.tags, "title")[0] ?? ""}`.toLowerCase(),
     });
   }
-  for (const edge of result.edges) {
+  for (const edge of edges) {
     graph.addEdge(edge.source, edge.target, { weight: edge.weight });
   }
 
@@ -208,6 +191,45 @@ async function render(packages, result) {
   });
 
   applySearch();
+}
+
+function updatePositions(positions) {
+  if (!renderer || !graph) return;
+  for (let i = 0; i < nodeIds.length; i++) {
+    graph.setNodeAttribute(nodeIds[i], "x", positions[i * 2]);
+    graph.setNodeAttribute(nodeIds[i], "y", positions[i * 2 + 1]);
+  }
+  renderer.refresh();
+}
+
+async function computeAndRender() {
+  if (!cachedPackages || computing) return;
+  computing = true;
+  reloadButton.disabled = true;
+  try {
+    const threshold = Math.min(Math.max(Number(thresholdInput.value) || 0, 0), 1);
+    const topK = Math.min(Math.max(Number(topkInput.value) || 1, 1), 20);
+    statusEl.textContent = "computing similarity…";
+    await waitForContainerHeight();
+    let edgeCount = 0;
+    const result = await runWorker(cachedPackages, threshold, topK, async (message) => {
+      if (message.type === "graph") {
+        edgeCount = message.edges.length;
+        await initGraph(message);
+      } else if (message.type === "positions") {
+        statusEl.textContent =
+          `layout ${message.iteration}/${FA2_ITERATIONS} iterations…`;
+        updatePositions(message.positions);
+      }
+    });
+    updatePositions(result.positions);
+    statusEl.textContent = `${cachedPackages.length} packages, ${edgeCount} edges`;
+  } catch (err) {
+    statusEl.textContent = `error: ${err.message}`;
+  } finally {
+    computing = false;
+    reloadButton.disabled = false;
+  }
 }
 
 async function load() {
