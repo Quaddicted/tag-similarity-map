@@ -284,6 +284,10 @@ document.getElementById("relayout-button").addEventListener("click", () => {
   computeAndRender();
 });
 
+document.getElementById("reset-button").addEventListener("click", () => {
+  if (renderer) renderer.getCamera().animatedReset();
+});
+
 reloadButton.addEventListener("click", load);
 
 load();
