@@ -146,7 +146,7 @@ async function initGraph({ edges, degrees }) {
       label: tagValue(pkg.tags, "filename")[0] ?? pkg.sha256.slice(0, 8),
       x: 0,
       y: 0,
-      size: Math.max(2 + (degrees[pkg.sha256] ?? 0) * 0.8, 2),
+      size: 4 + (degrees[pkg.sha256] ?? 0) * 0.15,
       color: tagColor(pkg.tags),
       tags: pkg.tags,
       description: pkg.description ?? "",
@@ -278,6 +278,10 @@ topkInput.addEventListener("input", recomputeDebounced);
 
 document.getElementById("stop-button").addEventListener("click", () => {
   if (activeRun) activeRun.terminate();
+});
+
+document.getElementById("relayout-button").addEventListener("click", () => {
+  computeAndRender();
 });
 
 reloadButton.addEventListener("click", load);
