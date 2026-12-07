@@ -1,0 +1,209 @@
+const API_URL = "https://www.quaddicted.com/api/v1/";
+const BASE_QUERY = '+tags:"game=quake" +tags:"game_mode=singleplayer"';
+const PAGE_SIZE = 500;
+const FIELDS = "sha256,tags,description";
+const CANONICAL_BASE = "https://www.quaddicted.com/db/v2/maps/";
+const SIMILARITY_THRESHOLD = 0.25;
+const TOP_K = 5;
+const FA2_ITERATIONS = 200;
+
+const statusEl = document.getElementById("status");
+const searchInput = document.getElementById("search-input");
+const reloadButton = document.getElementById("reload-button");
+const graphContainer = document.getElementById("graph-container");
+const tooltipEl = document.getElementById("tooltip");
+
+const PALETTE = [
+  "#e6194b", "#3cb44b", "#f58231", "#4363d8", "#911eb4",
+  "#46f0f0", "#f032e6", "#bcf60c", "#fabebe", "#008080",
+  "#9a6324", "#ffe119",
+];
+
+const escapeHtml = (s) =>
+  String(s).replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[c]);
+
+function tagValue(tags, key) {
+  return tags.filter((t) => t.startsWith(`${key}=`)).map((t) => t.slice(key.length + 1));
+}
+
+function tagColor(tags) {
+  const theme = tagValue(tags, "theme")[0] ?? "none";
+  let hash = 0;
+  for (const ch of theme) hash = (hash * 31 + ch.charCodeAt(0)) | 0;
+  return PALETTE[Math.abs(hash) % PALETTE.length];
+}
+
+async function fetchPage(start) {
+  const url = `${API_URL}?q=${encodeURIComponent(BASE_QUERY)}&fl=${FIELDS}&rows=${PAGE_SIZE}&start=${start}`;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`API returned ${response.status}`);
+  return response.json();
+}
+
+async function fetchAllPackages() {
+  const packages = [];
+  let start = 0;
+  for (;;) {
+    statusEl.textContent = `fetching packages… ${packages.length}`;
+    const page = await fetchPage(start);
+    if (!Array.isArray(page) || page.length === 0) break;
+    packages.push(...page);
+    if (page.length < PAGE_SIZE) break;
+    start += PAGE_SIZE;
+  }
+  return packages;
+}
+
+function runWorker(packages) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
+    worker.onmessage = (event) => {
+      if (event.data.error) {
+        reject(new Error(event.data.error));
+      } else {
+        resolve(event.data);
+      }
+      worker.terminate();
+    };
+    worker.onerror = (event) => {
+      reject(new Error(event.message));
+      worker.terminate();
+    };
+    statusEl.textContent = "computing similarity and layout…";
+    worker.postMessage({
+      packages: packages.map((p) => ({ id: p.sha256, tags: p.tags })),
+      threshold: SIMILARITY_THRESHOLD,
+      topK: TOP_K,
+      iterations: FA2_ITERATIONS,
+    });
+  });
+}
+
+function buildTooltip(attrs) {
+  const rows = [
+    ["Title", tagValue(attrs.tags, "title")[0]],
+    ["Filename", tagValue(attrs.tags, "filename")[0]],
+    ["Author(s)", tagValue(attrs.tags, "author").join(", ")],
+    ["Release date", tagValue(attrs.tags, "release_date")[0]],
+    ["Themes", tagValue(attrs.tags, "theme").join(", ")],
+    ["Type", tagValue(attrs.tags, "type").join(", ")],
+    ["Map size", tagValue(attrs.tags, "map_size").join(", ")],
+  ];
+  let html = rows
+    .filter(([, v]) => v)
+    .map(([k, v]) => `<tr><th>${k}</th><td>${escapeHtml(v)}</td></tr>`)
+    .join("");
+  if (attrs.description) {
+    html += `<tr><th>Description</th><td>${escapeHtml(attrs.description)}</td></tr>`;
+  }
+  return `<table>${html}</table>`;
+}
+
+let renderer = null;
+let currentSearch = "";
+
+function applySearch() {
+  if (!renderer) return;
+  const q = currentSearch.trim().toLowerCase();
+  renderer.setSetting("nodeReducer", (node, data) => {
+    if (!q) return data;
+    const searchText = renderer.getGraph().getNodeAttribute(node, "searchText");
+    if (!searchText.includes(q)) {
+      return { ...data, color: "#e8e8e8", label: "", zIndex: 0 };
+    }
+    return { ...data, zIndex: 1 };
+  });
+}
+
+async function render(packages, result) {
+  const [{ default: Sigma }, { Graph }] = await Promise.all([
+    import("sigma"),
+    import("graphology"),
+  ]);
+
+  const byId = new Map(packages.map((p) => [p.sha256, p]));
+  const graph = new Graph({ multi: false, type: "directed" });
+  for (const node of result.nodes) {
+    const pkg = byId.get(node.id);
+    graph.addNode(node.id, {
+      label: tagValue(pkg.tags, "filename")[0] ?? node.id.slice(0, 8),
+      x: node.x,
+      y: node.y,
+      size: Math.max(2 + (result.degrees[node.id] ?? 0) * 0.8, 2),
+      color: tagColor(pkg.tags),
+      tags: pkg.tags,
+      description: pkg.description ?? "",
+      page: CANONICAL_BASE + node.id,
+      searchText: `${tagValue(pkg.tags, "filename")[0] ?? ""} ${tagValue(pkg.tags, "title")[0] ?? ""}`.toLowerCase(),
+    });
+  }
+  for (const edge of result.edges) {
+    graph.addEdge(edge.source, edge.target, { weight: edge.weight });
+  }
+
+  if (renderer) renderer.kill();
+  renderer = new Sigma(graph, graphContainer, {
+    renderEdgeLabels: false,
+    defaultEdgeColor: "#cccccc",
+    labelDensity: 0.3,
+    labelGridCellSize: 60,
+    labelRenderedSizeThreshold: 8,
+  });
+
+  renderer.on("enterNode", ({ node }) => {
+    const pos = renderer.getNodeDisplayData(node);
+    if (!pos) return;
+    const graphRect = graphContainer.getBoundingClientRect();
+    tooltipEl.innerHTML = buildTooltip(graph.getNodeAttributes(node));
+    tooltipEl.hidden = false;
+    const tooltipRect = tooltipEl.getBoundingClientRect();
+    const left = Math.min(
+      graphRect.left + pos.x - tooltipRect.width / 2,
+      window.innerWidth - tooltipRect.width - 8,
+    );
+    tooltipEl.style.left = `${Math.max(8, left)}px`;
+    tooltipEl.style.top = `${graphRect.top + pos.y - tooltipRect.height - 12}px`;
+    graphContainer.style.cursor = "pointer";
+  });
+  renderer.on("leaveNode", () => {
+    tooltipEl.hidden = true;
+    graphContainer.style.cursor = "";
+  });
+  renderer.on("clickNode", ({ node }) => {
+    window.open(graph.getNodeAttribute(node, "page"), "_blank", "noopener");
+  });
+
+  applySearch();
+}
+
+async function load() {
+  searchInput.value = "";
+  currentSearch = "";
+  reloadButton.disabled = true;
+  statusEl.textContent = "loading…";
+  try {
+    const packages = await fetchAllPackages();
+    if (packages.length === 0) {
+      statusEl.textContent = "no packages found";
+      return;
+    }
+    const result = await runWorker(packages);
+    await render(packages, result);
+    statusEl.textContent = `${packages.length} packages, ${result.edges.length} edges`;
+  } catch (err) {
+    statusEl.textContent = `error: ${err.message}`;
+  } finally {
+    reloadButton.disabled = false;
+  }
+}
+
+searchInput.addEventListener("input", () => {
+  currentSearch = searchInput.value;
+  applySearch();
+});
+
+reloadButton.addEventListener("click", load);
+
+load();

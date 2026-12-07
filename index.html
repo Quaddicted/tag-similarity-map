@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Quaddicted Tag Similarity Map</title>
+  </head>
+  <body>
+    <header>
+      <h1>Quaddicted Tag Similarity Map</h1>
+      <p class="credit">
+        Data from <a href="https://www.quaddicted.com/">Quaddicted.com</a>, via the
+        <a href="https://www.quaddicted.com/api/v1/">Quaddicted API v1</a>. Nodes are
+        singleplayer Quake packages, connected by Jaccard similarity of their tags.
+        Hover a node for details, click it to open its Quaddicted page.
+      </p>
+    </header>
+
+    <div id="controls">
+      <label for="search-input">Search</label>
+      <input
+        id="search-input"
+        type="text"
+        placeholder="filename or title…"
+        autocomplete="off"
+      />
+      <button id="reload-button" type="button">Reload data</button>
+      <span id="status"></span>
+    </div>
+
+    <div id="graph-container"></div>
+    <div id="tooltip" hidden></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
