@@ -1,3 +1,5 @@
+import "./style.css";
+
 const API_URL = "https://www.quaddicted.com/api/v1/";
 const BASE_QUERY = '+tags:"game=quake" +tags:"game_mode=singleplayer"';
 const PAGE_SIZE = 500;
