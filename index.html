@@ -24,9 +24,10 @@
         keep only very similar pairs, lower it to connect more of the graph.
         <strong>Top-K</strong> additionally limits each package to its K most similar
         neighbors — lower it for a sparser, cleaner graph, raise it for denser
-        clusters. <strong>Min tag usage</strong> ignores tags that fewer than that
-        many packages carry, removing one-off tags (filenames, links, unique
-        authors) that can never match and only dilute the similarity scores.
+        clusters. <strong>Min tag usage</strong> ignores, after the tag ignore list
+        below is applied, any tag that fewer than that many packages carry —
+        removing one-off tags that can never match and only dilute the similarity
+        scores.
         Node color reflects the package's first theme tag; node size scales with
         the number of connections.
       </p>
