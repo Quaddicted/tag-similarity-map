@@ -59,16 +59,16 @@ async function fetchAllPackages() {
 }
 
 function runWorker(packages, threshold, topK, onMessage) {
-  return new Promise((resolve, reject) => {
+  let terminate;
+  const promise = new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
+    terminate = () => {
+      worker.terminate();
+      resolve(null);
+    };
     worker.onmessage = (event) => {
       if (event.data.error) {
         reject(new Error(event.data.error));
-        worker.terminate();
-        return;
-      }
-      if (event.data.type === "done") {
-        resolve(event.data);
         worker.terminate();
         return;
       }
@@ -82,9 +82,9 @@ function runWorker(packages, threshold, topK, onMessage) {
       packages: packages.map((p) => ({ id: p.sha256, tags: p.tags })),
       threshold,
       topK,
-      iterations: MAX_LAYOUT_ITERATIONS,
     });
   });
+  return { promise, terminate };
 }
 
 function buildTooltip(attrs) {
@@ -112,7 +112,7 @@ let graph = null;
 let nodeIds = [];
 let currentSearch = "";
 let cachedPackages = null;
-let computing = false;
+let activeRun = null;
 
 function applySearch() {
   if (!renderer) return;
@@ -203,8 +203,9 @@ function updatePositions(positions) {
 }
 
 async function computeAndRender() {
-  if (!cachedPackages || computing) return;
-  computing = true;
+  if (!cachedPackages) return;
+  if (activeRun) activeRun.terminate();
+  const stopButton = document.getElementById("stop-button");
   reloadButton.disabled = true;
   try {
     const threshold = Math.min(Math.max(Number(thresholdInput.value) || 0, 0), 1);
@@ -212,22 +213,30 @@ async function computeAndRender() {
     statusEl.textContent = "computing similarity…";
     await waitForContainerHeight();
     let edgeCount = 0;
-    const result = await runWorker(cachedPackages, threshold, topK, async (message) => {
+    let iteration = 0;
+    const run = runWorker(cachedPackages, threshold, topK, async (message) => {
       if (message.type === "graph") {
         edgeCount = message.edges.length;
         await initGraph(message);
       } else if (message.type === "positions") {
-        statusEl.textContent = `layout: ${message.iteration} iterations…`;
+        iteration = message.iteration;
+        statusEl.textContent = `layout: ${iteration} iterations…`;
         updatePositions(message.positions);
       }
     });
-    updatePositions(result.positions);
+    activeRun = run;
+    stopButton.hidden = false;
+    await run.promise;
+    if (activeRun !== run) return;
+    activeRun = null;
+    stopButton.hidden = true;
     statusEl.textContent =
-      `${cachedPackages.length} packages, ${edgeCount} edges (stable after ${result.iterations} iterations)`;
+      `${cachedPackages.length} packages, ${edgeCount} edges (stopped after ${iteration} iterations)`;
   } catch (err) {
     statusEl.textContent = `error: ${err.message}`;
+    stopButton.hidden = true;
+    activeRun = null;
   } finally {
-    computing = false;
     reloadButton.disabled = false;
   }
 }
@@ -266,6 +275,10 @@ const recomputeDebounced = (() => {
 
 thresholdInput.addEventListener("input", recomputeDebounced);
 topkInput.addEventListener("input", recomputeDebounced);
+
+document.getElementById("stop-button").addEventListener("click", () => {
+  if (activeRun) activeRun.terminate();
+});
 
 reloadButton.addEventListener("click", load);
 
