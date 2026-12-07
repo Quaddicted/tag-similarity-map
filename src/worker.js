@@ -62,27 +62,51 @@ self.onmessage = (event) => {
     const settings = {
       barnesHutOptimize: true,
       adjustSizes: true,
-      gravity: 0.2,
-      scalingRatio: 10,
+      gravity: 0.1,
+      scalingRatio: 20,
       slowDown: 4,
       edgeWeightInfluence: 1,
     };
 
+    const BATCH = batchSize ?? 10;
+    const MAX_ITERATIONS = iterations;
+    const STABILITY_EPSILON = 0.0005;
+    let previous = positionsArray(graph, packages);
+    let positions = previous;
     let done = 0;
-    while (done < iterations) {
-      const chunk = Math.min(batchSize, iterations - done);
-      forceAtlas2.assign(graph, { iterations: chunk, settings });
-      done += chunk;
+    let stable = false;
+    while (done < MAX_ITERATIONS && !stable) {
+      forceAtlas2.assign(graph, { iterations: BATCH, settings });
+      done += BATCH;
+      positions = positionsArray(graph, packages);
+      let movementSum = 0;
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (let i = 0; i < positions.length; i += 2) {
+        movementSum += Math.hypot(
+          positions[i] - previous[i],
+          positions[i + 1] - previous[i + 1],
+        );
+        minX = Math.min(minX, positions[i]);
+        maxX = Math.max(maxX, positions[i]);
+        minY = Math.min(minY, positions[i + 1]);
+        maxY = Math.max(maxY, positions[i + 1]);
+      }
+      previous = positions;
+      const spread = Math.max(maxX - minX, maxY - minY, 1);
+      const avgMovement = movementSum / (positions.length / 2) / BATCH;
+      stable = avgMovement / spread < STABILITY_EPSILON;
       self.postMessage({
         type: "positions",
         iteration: done,
-        positions: positionsArray(graph, packages),
+        stable,
+        positions,
       });
     }
 
     self.postMessage({
       type: "done",
-      positions: positionsArray(graph, packages),
+      iterations: done,
+      positions,
     });
   } catch (err) {
     self.postMessage({ error: err.message });

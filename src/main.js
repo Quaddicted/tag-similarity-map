@@ -5,7 +5,7 @@ const BASE_QUERY = '+tags:"game=quake" +tags:"game_mode=singleplayer"';
 const PAGE_SIZE = 500;
 const FIELDS = "sha256,tags,description";
 const CANONICAL_BASE = "https://www.quaddicted.com/db/v2/maps/";
-const FA2_ITERATIONS = 200;
+const MAX_LAYOUT_ITERATIONS = 2000;
 
 const statusEl = document.getElementById("status");
 const searchInput = document.getElementById("search-input");
@@ -82,7 +82,7 @@ function runWorker(packages, threshold, topK, onMessage) {
       packages: packages.map((p) => ({ id: p.sha256, tags: p.tags })),
       threshold,
       topK,
-      iterations: FA2_ITERATIONS,
+      iterations: MAX_LAYOUT_ITERATIONS,
     });
   });
 }
@@ -217,13 +217,13 @@ async function computeAndRender() {
         edgeCount = message.edges.length;
         await initGraph(message);
       } else if (message.type === "positions") {
-        statusEl.textContent =
-          `layout ${message.iteration}/${FA2_ITERATIONS} iterations…`;
+        statusEl.textContent = `layout: ${message.iteration} iterations…`;
         updatePositions(message.positions);
       }
     });
     updatePositions(result.positions);
-    statusEl.textContent = `${cachedPackages.length} packages, ${edgeCount} edges`;
+    statusEl.textContent =
+      `${cachedPackages.length} packages, ${edgeCount} edges (stable after ${result.iterations} iterations)`;
   } catch (err) {
     statusEl.textContent = `error: ${err.message}`;
   } finally {
