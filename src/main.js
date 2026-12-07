@@ -65,7 +65,7 @@ async function fetchAllPackages() {
   return packages;
 }
 
-function runWorker(packages, threshold, topK, minTagUsage, ignoreKeys, onMessage) {
+function runWorker(packages, threshold, topK, minTags, ignoreKeys, onMessage) {
   let terminate;
   const promise = new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
@@ -89,7 +89,7 @@ function runWorker(packages, threshold, topK, minTagUsage, ignoreKeys, onMessage
       packages: packages.map((p) => ({ id: p.sha256, tags: p.tags })),
       threshold,
       topK,
-      minTagUsage,
+      minTags,
       ignoreKeys,
     });
   });
@@ -147,25 +147,27 @@ async function waitForContainerHeight() {
 const nodeSize = (id) =>
   (4 + (nodeDegrees[id] ?? 0) * 0.15) * nodeSizeScale;
 
-async function initGraph({ edges, degrees }) {
+async function initGraph({ ids, edges, degrees }) {
   const [{ default: Sigma }, { Graph }] = await Promise.all([
     import("sigma"),
     import("graphology"),
   ]);
 
   graph = new Graph({ multi: false, type: "directed" });
-  nodeIds = cachedPackages.map((p) => p.sha256);
+  nodeIds = ids;
   nodeDegrees = degrees;
-  for (const pkg of cachedPackages) {
-    graph.addNode(pkg.sha256, {
-      label: tagValue(pkg.tags, "filename")[0] ?? pkg.sha256.slice(0, 8),
+  const byId = new Map(cachedPackages.map((p) => [p.sha256, p]));
+  for (const id of ids) {
+    const pkg = byId.get(id);
+    graph.addNode(id, {
+      label: tagValue(pkg.tags, "filename")[0] ?? id.slice(0, 8),
       x: 0,
       y: 0,
-      size: nodeSize(pkg.sha256),
+      size: nodeSize(id),
       color: tagColor(pkg.tags),
       tags: pkg.tags,
       description: pkg.description ?? "",
-      page: CANONICAL_BASE + pkg.sha256,
+      page: CANONICAL_BASE + id,
       searchText: `${tagValue(pkg.tags, "filename")[0] ?? ""} ${tagValue(pkg.tags, "title")[0] ?? ""}`.toLowerCase(),
     });
   }
@@ -225,12 +227,12 @@ async function computeAndRender() {
   try {
     const threshold = Math.min(Math.max(Number(thresholdInput.value) || 0, 0), 1);
     const topK = Math.min(Math.max(Number(topkInput.value) || 1, 1), 20);
-    const minTagUsage = Math.min(Math.max(Number(mintagInput.value) || 1, 1), 100);
+    const minTags = Math.min(Math.max(Number(mintagInput.value) || 1, 1), 100);
     statusEl.textContent = "computing similarity…";
     await waitForContainerHeight();
     let edgeCount = 0;
     let iteration = 0;
-    const run = runWorker(cachedPackages, threshold, topK, minTagUsage, IGNORED_TAG_KEYS, async (message) => {
+    const run = runWorker(cachedPackages, threshold, topK, minTags, IGNORED_TAG_KEYS, async (message) => {
       if (message.type === "graph") {
         edgeCount = message.edges.length;
         await initGraph(message);
@@ -247,7 +249,7 @@ async function computeAndRender() {
     activeRun = null;
     stopButton.hidden = true;
     statusEl.textContent =
-      `${cachedPackages.length} packages, ${edgeCount} edges (stopped after ${iteration} iterations)`;
+      `${nodeIds.length} packages, ${edgeCount} edges (stopped after ${iteration} iterations)`;
   } catch (err) {
     statusEl.textContent = `error: ${err.message}`;
     stopButton.hidden = true;

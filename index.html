@@ -24,10 +24,10 @@
         keep only very similar pairs, lower it to connect more of the graph.
         <strong>Top-K</strong> additionally limits each package to its K most similar
         neighbors — lower it for a sparser, cleaner graph, raise it for denser
-        clusters. <strong>Min tag usage</strong> ignores, after the tag ignore list
-        below is applied, any tag that fewer than that many packages carry —
-        removing one-off tags that can never match and only dilute the similarity
-        scores.
+        clusters. <strong>Min tags</strong> excludes packages that, after the
+        ignore list below is applied, carry fewer than that many content tags —
+        packages with almost nothing to compare can only produce meaningless
+        edges.
         Node color reflects the package's first theme tag; node size scales with
         the number of connections.
       </p>
@@ -71,7 +71,7 @@
         step="1"
         value="5"
       />
-      <label for="mintag-input">Min tag usage</label>
+      <label for="mintag-input">Min tags</label>
       <input
         id="mintag-input"
         type="number"

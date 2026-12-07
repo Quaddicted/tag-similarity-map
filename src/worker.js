@@ -7,10 +7,10 @@ const jaccard = (a, b) => {
   return shared === 0 ? 0 : shared / (a.length + b.length - shared);
 };
 
-const positionsArray = (graph, packages) => {
-  const positions = new Float64Array(packages.length * 2);
-  packages.forEach((pkg, i) => {
-    const { x, y } = graph.getNodeAttributes(pkg.id);
+const positionsArray = (graph, includedPackages) => {
+  const positions = new Float64Array(includedPackages.length * 2);
+  includedPackages.forEach((entry, i) => {
+    const { x, y } = graph.getNodeAttributes(entry.pkg.id);
     positions[i * 2] = x;
     positions[i * 2 + 1] = y;
   });
@@ -19,8 +19,7 @@ const positionsArray = (graph, packages) => {
 
 self.onmessage = (event) => {
   try {
-    const { packages, threshold, topK, minTagUsage, ignoreKeys, batchSize = 10 } = event.data;
-    const n = packages.length;
+    const { packages, threshold, topK, minTags, ignoreKeys, batchSize = 10 } = event.data;
 
     const isIgnored = (() => {
       const exact = new Set(ignoreKeys.filter((k) => !k.endsWith("*")));
@@ -33,15 +32,14 @@ self.onmessage = (event) => {
       };
     })();
 
-    const usage = new Map();
-    for (const pkg of packages) {
-      for (const tag of pkg.tags) {
-        if (!isIgnored(tag)) usage.set(tag, (usage.get(tag) ?? 0) + 1);
-      }
-    }
-    const tagSets = packages.map((pkg) =>
-      pkg.tags.filter((tag) => usage.get(tag) >= minTagUsage),
+    const contentTags = packages.map((pkg) =>
+      pkg.tags.filter((tag) => !isIgnored(tag)),
     );
+    const includedPackages = packages
+      .map((pkg, i) => ({ pkg, tags: contentTags[i] }))
+      .filter((entry) => entry.tags.length >= minTags);
+    const n = includedPackages.length;
+    const tagSets = includedPackages.map((entry) => entry.tags);
 
     const topLists = [];
     for (let i = 0; i < n; i++) {
@@ -57,15 +55,15 @@ self.onmessage = (event) => {
     }
 
     const graph = new Graph({ multi: false, type: "directed" });
-    for (const pkg of packages) {
-      graph.addNode(pkg.id, { x: Math.random() * 100, y: Math.random() * 100 });
+    for (const entry of includedPackages) {
+      graph.addNode(entry.pkg.id, { x: Math.random() * 100, y: Math.random() * 100 });
     }
 
     const degrees = {};
     for (let i = 0; i < n; i++) {
       for (const { j, score } of topLists[i]) {
-        const source = packages[i].id;
-        const target = packages[j].id;
+        const source = includedPackages[i].pkg.id;
+        const target = includedPackages[j].pkg.id;
         if (graph.hasEdge(source, target) || graph.hasEdge(target, source)) continue;
         graph.addEdge(source, target, { weight: score });
         degrees[source] = (degrees[source] ?? 0) + 1;
@@ -78,7 +76,12 @@ self.onmessage = (event) => {
       target: graph.target(edge),
       weight: graph.getEdgeAttribute(edge, "weight"),
     }));
-    self.postMessage({ type: "graph", edges, degrees });
+    self.postMessage({
+      type: "graph",
+      ids: includedPackages.map((entry) => entry.pkg.id),
+      edges,
+      degrees,
+    });
 
     const settings = {
       barnesHutOptimize: true,
@@ -96,7 +99,7 @@ self.onmessage = (event) => {
       self.postMessage({
         type: "positions",
         iteration: done,
-        positions: positionsArray(graph, packages),
+        positions: positionsArray(graph, includedPackages),
       });
     }
   } catch (err) {
