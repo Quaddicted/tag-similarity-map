@@ -5,6 +5,11 @@ const BASE_QUERY = '+tags:"game=quake" +tags:"game_mode=singleplayer"';
 const PAGE_SIZE = 500;
 const FIELDS = "sha256,tags,description";
 const CANONICAL_BASE = "https://www.quaddicted.com/db/v2/maps/";
+const IGNORED_TAG_KEYS = [
+  "release_date", "startmap", "filename", "title", "link*", "zipbasedir",
+  "commandline", "game", "game_mode", "source", "version", "provides",
+  "exceeds_quake_limits", "author", "music",
+];
 const MAX_LAYOUT_ITERATIONS = 2000;
 
 const statusEl = document.getElementById("status");
@@ -60,7 +65,7 @@ async function fetchAllPackages() {
   return packages;
 }
 
-function runWorker(packages, threshold, topK, minTagUsage, onMessage) {
+function runWorker(packages, threshold, topK, minTagUsage, ignoreKeys, onMessage) {
   let terminate;
   const promise = new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
@@ -85,6 +90,7 @@ function runWorker(packages, threshold, topK, minTagUsage, onMessage) {
       threshold,
       topK,
       minTagUsage,
+      ignoreKeys,
     });
   });
   return { promise, terminate };
@@ -224,7 +230,7 @@ async function computeAndRender() {
     await waitForContainerHeight();
     let edgeCount = 0;
     let iteration = 0;
-    const run = runWorker(cachedPackages, threshold, topK, minTagUsage, async (message) => {
+    const run = runWorker(cachedPackages, threshold, topK, minTagUsage, IGNORED_TAG_KEYS, async (message) => {
       if (message.type === "graph") {
         edgeCount = message.edges.length;
         await initGraph(message);
@@ -307,5 +313,9 @@ document.getElementById("reset-button").addEventListener("click", () => {
 });
 
 reloadButton.addEventListener("click", load);
+
+document.getElementById("ignored-keys").innerHTML = IGNORED_TAG_KEYS
+  .map((key) => `<li><code>${escapeHtml(key)}</code></li>`)
+  .join("");
 
 load();

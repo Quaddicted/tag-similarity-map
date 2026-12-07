@@ -30,6 +30,18 @@
         Node color reflects the package's first theme tag; node size scales with
         the number of connections.
       </p>
+      <details>
+        <summary>Ignored tags</summary>
+        <p class="credit">
+          The following tag keys never count towards similarity. They are either
+          unique per package (filename, title), non-content metadata (release
+          date, version), constant across the whole dataset (game, game_mode),
+          or would turn the graph into something other than a content map
+          (author, startmap). Tags are matched by key, with a trailing
+          <code>*</code> as a prefix wildcard.
+        </p>
+        <ul id="ignored-keys"></ul>
+      </details>
     </header>
 
     <div id="controls">

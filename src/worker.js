@@ -19,12 +19,25 @@ const positionsArray = (graph, packages) => {
 
 self.onmessage = (event) => {
   try {
-    const { packages, threshold, topK, minTagUsage, batchSize = 10 } = event.data;
+    const { packages, threshold, topK, minTagUsage, ignoreKeys, batchSize = 10 } = event.data;
     const n = packages.length;
+
+    const isIgnored = (() => {
+      const exact = new Set(ignoreKeys.filter((k) => !k.endsWith("*")));
+      const prefixes = ignoreKeys
+        .filter((k) => k.endsWith("*"))
+        .map((k) => k.slice(0, -1));
+      return (tag) => {
+        const key = tag.split("=")[0];
+        return exact.has(key) || prefixes.some((p) => key.startsWith(p));
+      };
+    })();
 
     const usage = new Map();
     for (const pkg of packages) {
-      for (const tag of pkg.tags) usage.set(tag, (usage.get(tag) ?? 0) + 1);
+      for (const tag of pkg.tags) {
+        if (!isIgnored(tag)) usage.set(tag, (usage.get(tag) ?? 0) + 1);
+      }
     }
     const tagSets = packages.map((pkg) =>
       pkg.tags.filter((tag) => usage.get(tag) >= minTagUsage),
