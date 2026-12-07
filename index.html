@@ -14,6 +14,18 @@
         singleplayer Quake packages, connected by Jaccard similarity of their tags.
         Hover a node for details, click it to open its Quaddicted page.
       </p>
+      <p class="credit">
+        Each package carries a set of tags (e.g. <code>theme=base</code>,
+        <code>theme=wizard</code>, <code>map_size=large</code>, <code>type=mod</code>).
+        The similarity of two packages is the number of tags they share divided by
+        the number of tags either of them has (Jaccard index), a value between 0
+        (no shared tags) and 1 (identical tags). <strong>Threshold</strong> is the
+        minimum similarity for two packages to be connected at all — raise it to
+        keep only very similar pairs, lower it to connect more of the graph.
+        <strong>Top-K</strong> additionally limits each package to its K most similar
+        neighbors — lower it for a sparser, cleaner graph, raise it for denser
+        clusters. Node color reflects the package's first theme tag.
+      </p>
     </header>
 
     <div id="controls">
