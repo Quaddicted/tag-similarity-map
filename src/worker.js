@@ -19,15 +19,23 @@ const positionsArray = (graph, packages) => {
 
 self.onmessage = (event) => {
   try {
-    const { packages, threshold, topK, batchSize = 10 } = event.data;
+    const { packages, threshold, topK, minTagUsage, batchSize = 10 } = event.data;
     const n = packages.length;
-    const topLists = [];
 
+    const usage = new Map();
+    for (const pkg of packages) {
+      for (const tag of pkg.tags) usage.set(tag, (usage.get(tag) ?? 0) + 1);
+    }
+    const tagSets = packages.map((pkg) =>
+      pkg.tags.filter((tag) => usage.get(tag) >= minTagUsage),
+    );
+
+    const topLists = [];
     for (let i = 0; i < n; i++) {
       const top = [];
       for (let j = 0; j < n; j++) {
         if (i === j) continue;
-        const score = jaccard(packages[i].tags, packages[j].tags);
+        const score = jaccard(tagSets[i], tagSets[j]);
         if (score < threshold) continue;
         top.push({ j, score });
       }

@@ -11,6 +11,8 @@ const statusEl = document.getElementById("status");
 const searchInput = document.getElementById("search-input");
 const thresholdInput = document.getElementById("threshold-input");
 const topkInput = document.getElementById("topk-input");
+const mintagInput = document.getElementById("mintag-input");
+const nodesizeInput = document.getElementById("nodesize-input");
 const reloadButton = document.getElementById("reload-button");
 const graphContainer = document.getElementById("graph-container");
 const tooltipEl = document.getElementById("tooltip");
@@ -58,7 +60,7 @@ async function fetchAllPackages() {
   return packages;
 }
 
-function runWorker(packages, threshold, topK, onMessage) {
+function runWorker(packages, threshold, topK, minTagUsage, onMessage) {
   let terminate;
   const promise = new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
@@ -82,6 +84,7 @@ function runWorker(packages, threshold, topK, onMessage) {
       packages: packages.map((p) => ({ id: p.sha256, tags: p.tags })),
       threshold,
       topK,
+      minTagUsage,
     });
   });
   return { promise, terminate };
@@ -113,6 +116,8 @@ let nodeIds = [];
 let currentSearch = "";
 let cachedPackages = null;
 let activeRun = null;
+let nodeDegrees = {};
+let nodeSizeScale = 1;
 
 function applySearch() {
   if (!renderer) return;
@@ -133,6 +138,9 @@ async function waitForContainerHeight() {
   }
 }
 
+const nodeSize = (id) =>
+  (4 + (nodeDegrees[id] ?? 0) * 0.15) * nodeSizeScale;
+
 async function initGraph({ edges, degrees }) {
   const [{ default: Sigma }, { Graph }] = await Promise.all([
     import("sigma"),
@@ -141,12 +149,13 @@ async function initGraph({ edges, degrees }) {
 
   graph = new Graph({ multi: false, type: "directed" });
   nodeIds = cachedPackages.map((p) => p.sha256);
+  nodeDegrees = degrees;
   for (const pkg of cachedPackages) {
     graph.addNode(pkg.sha256, {
       label: tagValue(pkg.tags, "filename")[0] ?? pkg.sha256.slice(0, 8),
       x: 0,
       y: 0,
-      size: 4 + (degrees[pkg.sha256] ?? 0) * 0.15,
+      size: nodeSize(pkg.sha256),
       color: tagColor(pkg.tags),
       tags: pkg.tags,
       description: pkg.description ?? "",
@@ -210,11 +219,12 @@ async function computeAndRender() {
   try {
     const threshold = Math.min(Math.max(Number(thresholdInput.value) || 0, 0), 1);
     const topK = Math.min(Math.max(Number(topkInput.value) || 1, 1), 20);
+    const minTagUsage = Math.min(Math.max(Number(mintagInput.value) || 1, 1), 100);
     statusEl.textContent = "computing similarity…";
     await waitForContainerHeight();
     let edgeCount = 0;
     let iteration = 0;
-    const run = runWorker(cachedPackages, threshold, topK, async (message) => {
+    const run = runWorker(cachedPackages, threshold, topK, minTagUsage, async (message) => {
       if (message.type === "graph") {
         edgeCount = message.edges.length;
         await initGraph(message);
@@ -275,6 +285,14 @@ const recomputeDebounced = (() => {
 
 thresholdInput.addEventListener("input", recomputeDebounced);
 topkInput.addEventListener("input", recomputeDebounced);
+mintagInput.addEventListener("input", recomputeDebounced);
+
+nodesizeInput.addEventListener("input", () => {
+  nodeSizeScale = Number(nodesizeInput.value) || 1;
+  if (!renderer || !graph) return;
+  for (const id of nodeIds) graph.setNodeAttribute(id, "size", nodeSize(id));
+  renderer.refresh();
+});
 
 document.getElementById("stop-button").addEventListener("click", () => {
   if (activeRun) activeRun.terminate();
