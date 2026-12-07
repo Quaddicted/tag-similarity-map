@@ -142,7 +142,14 @@ function applySearch() {
   });
 }
 
+async function waitForContainerHeight() {
+  for (let i = 0; i < 60 && graphContainer.offsetHeight === 0; i++) {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+}
+
 async function render(packages, result) {
+  await waitForContainerHeight();
   const [{ default: Sigma }, { Graph }] = await Promise.all([
     import("sigma"),
     import("graphology"),
