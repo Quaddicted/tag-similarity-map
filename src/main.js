@@ -9,6 +9,8 @@ const FA2_ITERATIONS = 200;
 
 const statusEl = document.getElementById("status");
 const searchInput = document.getElementById("search-input");
+const thresholdInput = document.getElementById("threshold-input");
+const topkInput = document.getElementById("topk-input");
 const reloadButton = document.getElementById("reload-button");
 const graphContainer = document.getElementById("graph-container");
 const tooltipEl = document.getElementById("tooltip");
@@ -56,7 +58,7 @@ async function fetchAllPackages() {
   return packages;
 }
 
-function runWorker(packages) {
+function runWorker(packages, threshold, topK) {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
     worker.onmessage = (event) => {
@@ -74,8 +76,8 @@ function runWorker(packages) {
     statusEl.textContent = "computing similarity and layout…";
     worker.postMessage({
       packages: packages.map((p) => ({ id: p.sha256, tags: p.tags })),
-      threshold: SIMILARITY_THRESHOLD,
-      topK: TOP_K,
+      threshold,
+      topK,
       iterations: FA2_ITERATIONS,
     });
   });
@@ -103,6 +105,27 @@ function buildTooltip(attrs) {
 
 let renderer = null;
 let currentSearch = "";
+let cachedPackages = null;
+let computing = false;
+
+async function computeAndRender() {
+  if (!cachedPackages || computing) return;
+  computing = true;
+  reloadButton.disabled = true;
+  try {
+    const threshold = Math.min(Math.max(Number(thresholdInput.value) || 0, 0), 1);
+    const topK = Math.min(Math.max(Number(topkInput.value) || 1, 1), 20);
+    const result = await runWorker(cachedPackages, threshold, topK);
+    await render(cachedPackages, result);
+    statusEl.textContent =
+      `${cachedPackages.length} packages, ${result.edges.length} edges`;
+  } catch (err) {
+    statusEl.textContent = `error: ${err.message}`;
+  } finally {
+    computing = false;
+    reloadButton.disabled = false;
+  }
+}
 
 function applySearch() {
   if (!renderer) return;
@@ -189,12 +212,10 @@ async function load() {
       statusEl.textContent = "no packages found";
       return;
     }
-    const result = await runWorker(packages);
-    await render(packages, result);
-    statusEl.textContent = `${packages.length} packages, ${result.edges.length} edges`;
+    cachedPackages = packages;
+    await computeAndRender();
   } catch (err) {
     statusEl.textContent = `error: ${err.message}`;
-  } finally {
     reloadButton.disabled = false;
   }
 }
@@ -203,6 +224,17 @@ searchInput.addEventListener("input", () => {
   currentSearch = searchInput.value;
   applySearch();
 });
+
+const recomputeDebounced = (() => {
+  let timer = null;
+  return () => {
+    clearTimeout(timer);
+    timer = setTimeout(computeAndRender, 300);
+  };
+})();
+
+thresholdInput.addEventListener("input", recomputeDebounced);
+topkInput.addEventListener("input", recomputeDebounced);
 
 reloadButton.addEventListener("click", load);
 
