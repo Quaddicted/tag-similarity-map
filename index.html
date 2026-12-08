@@ -30,7 +30,11 @@
         keep only very similar pairs, lower it to connect more of the graph.
         <strong>Top-K</strong> additionally limits each package to its K most similar
         neighbors — lower it for a sparser, cleaner graph, raise it for denser
-        clusters. <strong>Min tags</strong> excludes packages that, after the
+        clusters. The <strong>API filter</strong> input restricts which packages
+        are fetched at all, on top of the singleplayer Quake base query, using
+        the API's query syntax (e.g. <code>+tags:"theme=base"</code> or
+        <code>+authors:negke</code>).
+        <strong>Min tags</strong> excludes packages that, after the
         ignore list below is applied, carry fewer than that many content tags —
         packages with almost nothing to compare can only produce meaningless
         edges; they do not appear in the graph at all.
@@ -53,6 +57,16 @@
     </header>
 
     <div id="controls">
+      <form id="filter-form">
+        <label for="filter-input">API filter</label>
+        <input
+          id="filter-input"
+          type="text"
+          placeholder='e.g. +tags:&quot;theme=base&quot; -tags:&quot;type=mod&quot; +authors:negke'
+          autocomplete="off"
+        />
+        <button type="submit">Apply</button>
+      </form>
       <label for="search-input">Search</label>
       <input
         id="search-input"

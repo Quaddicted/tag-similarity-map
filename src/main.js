@@ -44,8 +44,14 @@ function tagColor(tags) {
   return PALETTE[Math.abs(hash) % PALETTE.length];
 }
 
+let apiFilter = "";
+
+function buildQuery() {
+  return apiFilter ? `${BASE_QUERY} ${apiFilter}` : BASE_QUERY;
+}
+
 async function fetchPage(start) {
-  const url = `${API_URL}?q=${encodeURIComponent(BASE_QUERY)}&fl=${FIELDS}&rows=${PAGE_SIZE}&start=${start}`;
+  const url = `${API_URL}?q=${encodeURIComponent(buildQuery())}&fl=${FIELDS}&rows=${PAGE_SIZE}&start=${start}`;
   const response = await fetch(url);
   if (!response.ok) throw new Error(`API returned ${response.status}`);
   return response.json();
@@ -312,6 +318,12 @@ document.getElementById("relayout-button").addEventListener("click", () => {
 
 document.getElementById("reset-button").addEventListener("click", () => {
   if (renderer) renderer.getCamera().reset();
+});
+
+document.getElementById("filter-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  apiFilter = document.getElementById("filter-input").value.trim();
+  load();
 });
 
 reloadButton.addEventListener("click", load);
