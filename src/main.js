@@ -145,6 +145,7 @@ let currentSearch = "";
 let cachedPackages = null;
 let activeRun = null;
 let lastPositions = null;
+let pinnedNodes = new Set();
 let nodeDegrees = {};
 let nodeSizeScale = 1;
 
@@ -233,6 +234,7 @@ async function initGraph({ ids, edges, degrees }) {
 
   if (renderer) renderer.kill();
   renderer = new Sigma(graph, graphContainer, {
+    enableNodeDrag: true,
     renderEdgeLabels: false,
     defaultEdgeColor: "#cccccc",
     labelDensity: 0.3,
@@ -263,6 +265,11 @@ async function initGraph({ ids, edges, degrees }) {
   renderer.on("clickNode", ({ node }) => {
     window.open(graph.getNodeAttribute(node, "page"), "_blank", "noopener");
   });
+  renderer.on("nodeDragStart", ({ node }) => {
+    pinnedNodes.add(node);
+    tooltipEl.hidden = true;
+  });
+  pinnedNodes = new Set();
 
   applySearch();
   refreshHulls();
@@ -271,6 +278,7 @@ async function initGraph({ ids, edges, degrees }) {
 function updatePositions(positions) {
   if (!renderer || !graph) return;
   for (let i = 0; i < nodeIds.length; i++) {
+    if (pinnedNodes.has(nodeIds[i])) continue;
     graph.setNodeAttribute(nodeIds[i], "x", positions[i * 2]);
     graph.setNodeAttribute(nodeIds[i], "y", positions[i * 2 + 1]);
   }
