@@ -36,7 +36,7 @@ export function groupByTagCombination(nodeIds, contentTagsOf) {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(id);
   }
-  return [...groups.entries()].filter(([, ids]) => ids.length >= 2);
+  return [...groups.entries()].filter(([, ids]) => ids.length >= 3);
 }
 
 // Hash a group key to a stable hue around the color wheel.
@@ -91,7 +91,7 @@ export class HullOverlay {
       ctx.fill();
       ctx.stroke();
 
-      const label = this.groupKeys[groupIndex].split("\n").join(", ");
+      const label = this.groupKeys[groupIndex].split("\n").join("\n");
       let cx = 0;
       let cy = 0;
       for (const p of hull) {
