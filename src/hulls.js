@@ -90,6 +90,24 @@ export class HullOverlay {
       ctx.lineWidth = 1.5;
       ctx.fill();
       ctx.stroke();
+
+      const label = this.groupKeys[groupIndex].split("\n").join(", ");
+      let cx = 0;
+      let cy = 0;
+      for (const p of hull) {
+        cx += p.x;
+        cy += p.y;
+      }
+      cx /= hull.length;
+      cy /= hull.length;
+      ctx.font = "11px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.7)";
+      ctx.strokeText(label, cx, cy);
+      ctx.fillStyle = `hsla(${hue}, 70%, 30%, 0.9)`;
+      ctx.fillText(label, cx, cy);
     });
   }
 
