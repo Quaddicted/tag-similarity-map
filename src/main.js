@@ -144,9 +144,6 @@ let cachedPackages = null;
 let activeRun = null;
 let lastPositions = null;
 let pinnedNodes = new Set();
-let dragStartPositions = new Map();
-let dragPrimary = null;
-const NEIGHBOR_DRAG_FACTOR = 0.3;
 let nodeDegrees = {};
 let nodeSizeScale = 1;
 
@@ -240,17 +237,6 @@ async function initGraph({ ids, edges, degrees }) {
   renderer = new Sigma(graph, graphContainer, {
     settings: {
       enableNodeDrag: true,
-      // Dragging a node also moves its immediate neighbors, but damped:
-      getDraggedNodes: (node) => [node, ...graph.neighbors(node)],
-      dragPositionToAttributes: (position, node) => {
-        const start = dragStartPositions.get(node);
-        if (!start) return { x: position.x, y: position.y };
-        const factor = node === dragPrimary ? 1 : NEIGHBOR_DRAG_FACTOR;
-        return {
-          x: start.x + (position.x - start.x) * factor,
-          y: start.y + (position.y - start.y) * factor,
-        };
-      },
     },
     nodeReducer: searchNodeReducer,
   });
@@ -278,25 +264,18 @@ async function initGraph({ ids, edges, degrees }) {
   renderer.on("clickNode", ({ node }) => {
     window.open(graph.getNodeAttribute(node, "page"), "_blank", "noopener");
   });
-  renderer.on("nodeDragStart", ({ node, allDraggedNodes }) => {
-    dragPrimary = node;
-    dragStartPositions = new Map(
-      allDraggedNodes.map((n) => [
-        n,
-        { x: graph.getNodeAttribute(n, "x"), y: graph.getNodeAttribute(n, "y") },
-      ]),
-    );
-    for (const n of allDraggedNodes) pinnedNodes.add(n);
+  renderer.on("nodeDragStart", ({ node }) => {
+    // The layout worker cannot see sigma's isDragged state, so pinnedNodes is
+    // our equivalent of the demo's isNodeFixed: the node is fixed while
+    // dragged and rejoins the layout on release.
+    pinnedNodes.add(node);
     tooltipEl.hidden = true;
     // Freeze the coordinate frame so the dragged node visibly moves even if
     // the layout is still running (autoRescale would re-fit around it).
     renderer.setSetting("autoRescale", "once");
   });
-  renderer.on("nodeDragEnd", ({ allDraggedNodes }) => {
-    // Dragged nodes rejoin the layout from their new positions:
-    for (const n of allDraggedNodes) pinnedNodes.delete(n);
-    dragStartPositions = new Map();
-    dragPrimary = null;
+  renderer.on("nodeDragEnd", ({ node }) => {
+    pinnedNodes.delete(node);
   });
   pinnedNodes = new Set();
 
