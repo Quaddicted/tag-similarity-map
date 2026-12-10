@@ -91,7 +91,7 @@ export class HullOverlay {
       ctx.fill();
       ctx.stroke();
 
-      const label = this.groupKeys[groupIndex].split("\n").join("\n");
+      const lines = this.groupKeys[groupIndex].split("\n");
       let cx = 0;
       let cy = 0;
       for (const p of hull) {
@@ -103,11 +103,15 @@ export class HullOverlay {
       ctx.font = "11px system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.7)";
-      ctx.strokeText(label, cx, cy);
-      ctx.fillStyle = `hsla(${hue}, 70%, 30%, 0.9)`;
-      ctx.fillText(label, cx, cy);
+      const lineHeight = 14;
+      const firstY = cy - ((lines.length - 1) * lineHeight) / 2;
+      lines.forEach((line, i) => {
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.7)";
+        ctx.strokeText(line, cx, firstY + i * lineHeight);
+        ctx.fillStyle = `hsla(${hue}, 70%, 30%, 0.9)`;
+        ctx.fillText(line, cx, firstY + i * lineHeight);
+      });
     });
   }
 
