@@ -50,8 +50,8 @@ header h1 {
 #tooltip {
   position: fixed;
   max-width: 26rem;
-  max-height: 40vh;
-  overflow: auto;
+  max-height: calc(100vh - 2rem);
+  overflow: visible;
   padding: 0.5rem 0.75rem;
   font-size: 0.8rem;
   background: #fff;
