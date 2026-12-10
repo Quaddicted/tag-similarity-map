@@ -1,4 +1,5 @@
 import "./style.css";
+import { groupByTagCombination, HullOverlay } from "./hulls.js";
 
 const API_URL = "https://www.quaddicted.com/api/v1/";
 const BASE_QUERY = '+tags:"game=quake" +tags:"game_mode=singleplayer"';
@@ -166,6 +167,37 @@ async function waitForContainerHeight() {
   }
 }
 
+const isIgnoredTag = (() => {
+  const exact = new Set(IGNORED_TAG_KEYS.filter((k) => !k.endsWith("*")));
+  const prefixes = IGNORED_TAG_KEYS
+    .filter((k) => k.endsWith("*"))
+    .map((k) => k.slice(0, -1));
+  return (tag) => {
+    const key = tag.split("=")[0];
+    return exact.has(key) || prefixes.some((p) => key.startsWith(p));
+  };
+})();
+
+let hullsEnabled = false;
+let hullOverlay = null;
+
+function refreshHulls() {
+  if (hullOverlay) {
+    hullOverlay.kill();
+    hullOverlay = null;
+  }
+  if (!hullsEnabled || !renderer || !graph) return;
+  const entries = groupByTagCombination(nodeIds, (id) =>
+    graph.getNodeAttribute(id, "contentTags"),
+  );
+  if (entries.length === 0) return;
+  hullOverlay = new HullOverlay(graphContainer, () => renderer, entries);
+  const redraw = () => hullOverlay?.redraw();
+  renderer.on("afterRender", redraw);
+  renderer.on("resize", redraw);
+  redraw();
+}
+
 const nodeSize = (id) =>
   (4 + (nodeDegrees[id] ?? 0) * 0.15) * nodeSizeScale;
 
@@ -188,6 +220,7 @@ async function initGraph({ ids, edges, degrees }) {
       size: nodeSize(id),
       color: tagColor(pkg.tags),
       tags: pkg.tags,
+      contentTags: pkg.tags.filter((tag) => !isIgnoredTag(tag)),
       sha256: id,
       description: pkg.description ?? "",
       page: CANONICAL_BASE + id,
@@ -231,6 +264,7 @@ async function initGraph({ ids, edges, degrees }) {
   });
 
   applySearch();
+  refreshHulls();
 }
 
 function updatePositions(positions) {
@@ -345,6 +379,11 @@ document.getElementById("stop-button").addEventListener("click", () => {
 
 document.getElementById("resume-button").addEventListener("click", () => {
   computeAndRender(true);
+});
+
+document.getElementById("hulls-checkbox").addEventListener("change", (event) => {
+  hullsEnabled = event.target.checked;
+  refreshHulls();
 });
 
 document.getElementById("relayout-button").addEventListener("click", () => {
