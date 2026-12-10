@@ -241,8 +241,9 @@ async function initGraph({ ids, edges, degrees }) {
   });
 
   renderer.on("enterNode", ({ node }) => {
-    const pos = renderer.getNodeDisplayData(node);
-    if (!pos) return;
+    const display = renderer.getNodeDisplayData(node);
+    if (!display) return;
+    const pos = renderer.framedGraphToViewport({ x: display.x, y: display.y });
     const graphRect = graphContainer.getBoundingClientRect();
     tooltipEl.innerHTML = buildTooltip(graph.getNodeAttributes(node));
     tooltipEl.hidden = false;

@@ -73,7 +73,10 @@ export class HullOverlay {
       const points = [];
       for (const id of ids) {
         const pos = renderer.getNodeDisplayData(id);
-        if (pos) points.push({ x: pos.x, y: pos.y });
+        if (pos) {
+          const vp = renderer.framedGraphToViewport({ x: pos.x, y: pos.y });
+          points.push({ x: vp.x, y: vp.y });
+        }
       }
       if (points.length < 2) return;
       const hull = convexHull(points);
