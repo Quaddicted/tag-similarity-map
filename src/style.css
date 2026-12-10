@@ -62,6 +62,14 @@ header h1 {
   z-index: 10;
 }
 
+#tooltip .pkg-image {
+  display: block;
+  max-width: 100%;
+  max-height: 160px;
+  margin-bottom: 0.5rem;
+  border-radius: 4px;
+}
+
 #tooltip table {
   border-collapse: collapse;
 }

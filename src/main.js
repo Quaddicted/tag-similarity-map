@@ -102,7 +102,21 @@ function runWorker(packages, threshold, topK, minTags, ignoreKeys, onMessage) {
   return { promise, terminate };
 }
 
+const IMAGE_PROXY =
+  "https://images.quaddicted.com/128x,jpeg/https://www.quaddicted.com/files/quaddicted-images/by-sha256";
+
+function packageImage(attrs) {
+  const filename = tagValue(attrs.tags, "filename")[0];
+  if (!filename) return null;
+  const stem = filename.replace(/\.zip$/i, "");
+  return `${IMAGE_PROXY}/${attrs.sha256.slice(0, 2)}/${attrs.sha256}/${stem}.jpg`;
+}
+
 function buildTooltip(attrs) {
+  const imageSrc = packageImage(attrs);
+  const image = imageSrc
+    ? `<img class="pkg-image" loading="lazy" src="${imageSrc}" onerror="this.remove()" alt="">`
+    : "";
   const rows = [
     ["Title", tagValue(attrs.tags, "title")[0]],
     ["Filename", tagValue(attrs.tags, "filename")[0]],
@@ -119,7 +133,7 @@ function buildTooltip(attrs) {
   if (attrs.description) {
     html += `<tr><th>Description</th><td>${escapeHtml(attrs.description)}</td></tr>`;
   }
-  return `<table>${html}</table>`;
+  return `${image}<table>${html}</table>`;
 }
 
 let renderer = null;
@@ -172,6 +186,7 @@ async function initGraph({ ids, edges, degrees }) {
       size: nodeSize(id),
       color: tagColor(pkg.tags),
       tags: pkg.tags,
+      sha256: id,
       description: pkg.description ?? "",
       page: CANONICAL_BASE + id,
       searchText: `${tagValue(pkg.tags, "filename")[0] ?? ""} ${tagValue(pkg.tags, "title")[0] ?? ""}`.toLowerCase(),
