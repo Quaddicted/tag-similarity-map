@@ -124,9 +124,7 @@ function buildTooltip(attrs) {
     ["Filename", tagValue(attrs.tags, "filename")[0]],
     ["Author(s)", tagValue(attrs.tags, "author").join(", ")],
     ["Release date", tagValue(attrs.tags, "release_date")[0]],
-    ["Themes", tagValue(attrs.tags, "theme").join(", ")],
-    ["Type", tagValue(attrs.tags, "type").join(", ")],
-    ["Map size", tagValue(attrs.tags, "map_size").join(", ")],
+    ["Tags", attrs.contentTags.join(", ")],
   ];
   let html = rows
     .filter(([, v]) => v)
