@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Quaddicted Tag Similarity Map</title>
+  </head>
+  <body>
+    <header>
+      <h1>Quaddicted Tag Similarity Map</h1>
+      <p class="credit">
+        Data from <a href="https://www.quaddicted.com/">Quaddicted.com</a>, via the
+        <a href="https://www.quaddicted.com/api/v1/">Quaddicted API v1</a>. Nodes are
+        singleplayer Quake packages with enough comparable content tags (see
+        <strong>Min tags</strong> below), connected by Jaccard similarity of those
+        tags. Hover a node for details, click it to open its Quaddicted page. The
+        search box highlights nodes by filename or title; the layout animates live
+        until you stop it — <em>Re-layout</em> restarts it, <em>Stop layout</em>
+        freezes it, <em>Resume layout</em> continues it, <em>Reset view</em>
+        zooms back to the whole graph, <em>Reload data</em> refetches everything
+        from the API. Drag a node to move it — it is fixed while you hold it
+        and rejoins the layout at its new position when you release it.
+      </p>
+      <p class="credit">
+        Each package carries a set of tags (e.g. <code>theme=base</code>,
+        <code>theme=wizard</code>, <code>map_size=large</code>, <code>type=mod</code>).
+        The similarity of two packages is the number of content tags they share
+        divided by the number of content tags either of them has (Jaccard index,
+        after the ignore list below is applied), a value between 0 (no shared
+        tags) and 1 (identical tags). <strong>Threshold</strong> is the
+        minimum similarity for two packages to be connected at all — raise it to
+        keep only very similar pairs, lower it to connect more of the graph.
+        <strong>Top-K</strong> additionally limits each package to its K most similar
+        neighbors — lower it for a sparser, cleaner graph, raise it for denser
+        clusters. The <strong>API filter</strong> input restricts which packages
+        are fetched at all, on top of the singleplayer Quake base query, using
+        the API's query syntax (e.g. <code>+tags:"theme=base"</code> or
+        <code>+authors:negke</code>).
+        <strong>Min tags</strong> excludes packages that, after the
+        ignore list below is applied, carry fewer than that many content tags —
+        packages with almost nothing to compare can only produce meaningless
+        edges; they do not appear in the graph at all.
+        Node color reflects the package's first theme tag; node size scales with
+        the number of connections and can be adjusted live with the
+        <strong>Node size</strong> slider. The <strong>Hulls</strong> checkbox
+        draws a transparent convex hull around every group of packages that
+        carry an identical combination of content tags — overlapping hulls
+        are expected until the layout has separated the clusters.
+      </p>
+      <details>
+        <summary>Ignored tags</summary>
+        <p class="credit">
+          The following tag keys never count towards similarity. They are either
+          unique per package (filename, title), non-content metadata (release
+          date, version), constant across the whole dataset (game, game_mode),
+          or would turn the graph into something other than a content map
+          (author, startmap). Tags are matched by key, with a trailing
+          <code>*</code> as a prefix wildcard.
+        </p>
+        <ul id="ignored-keys"></ul>
+      </details>
+    </header>
+
+    <div id="controls">
+      <form id="filter-form">
+        <label for="filter-input">API filter</label>
+        <input
+          id="filter-input"
+          type="text"
+          placeholder='e.g. +tags:&quot;theme=base&quot; -tags:&quot;type=mod&quot; +authors:negke'
+          autocomplete="off"
+        />
+        <button type="submit">Apply</button>
+      </form>
+      <label for="search-input">Search</label>
+      <input
+        id="search-input"
+        type="text"
+        placeholder="filename or title…"
+        autocomplete="off"
+      />
+      <label for="threshold-input">Threshold</label>
+      <input
+        id="threshold-input"
+        type="number"
+        min="0"
+        max="1"
+        step="0.05"
+        value="0.45"
+      />
+      <label for="topk-input">Top-K</label>
+      <input
+        id="topk-input"
+        type="number"
+        min="1"
+        max="20"
+        step="1"
+        value="5"
+      />
+      <label for="mintag-input">Min tags</label>
+      <input
+        id="mintag-input"
+        type="number"
+        min="1"
+        max="100"
+        step="1"
+        value="2"
+      />
+      <label><input type="checkbox" id="hulls-checkbox" /> Hulls</label>
+      <label for="nodesize-input">Node size</label>
+      <input
+        id="nodesize-input"
+        type="range"
+        min="0.2"
+        max="3"
+        step="0.1"
+        value="1"
+      />
+      <button id="relayout-button" type="button">Re-layout</button>
+      <button id="reset-button" type="button">Reset view</button>
+      <button id="stop-button" type="button" hidden>Stop layout</button>
+      <button id="resume-button" type="button" hidden>Resume layout</button>
+      <button id="reload-button" type="button">Reload data</button>
+      <span id="status"></span>
+    </div>
+
+    <div id="graph-container"></div>
+    <div id="tooltip" hidden></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
