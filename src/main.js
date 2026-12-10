@@ -103,7 +103,7 @@ function runWorker(packages, threshold, topK, minTags, ignoreKeys, onMessage) {
 }
 
 const IMAGE_PROXY =
-  "https://images.quaddicted.com/128x,jpeg/https://www.quaddicted.com/files/quaddicted-images/by-sha256";
+  "https://images.quaddicted.com/512x,jpeg/https://www.quaddicted.com/files/quaddicted-images/by-sha256";
 
 function packageImage(attrs) {
   const filename = tagValue(attrs.tags, "filename")[0];
