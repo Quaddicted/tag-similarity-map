@@ -19,7 +19,7 @@ const positionsArray = (graph, includedPackages) => {
 
 self.onmessage = (event) => {
   try {
-    const { packages, threshold, topK, minTags, ignoreKeys, batchSize = 10 } = event.data;
+    const { packages, threshold, topK, minTags, ignoreKeys, initialPositions, batchSize = 10 } = event.data;
 
     const isIgnored = (() => {
       const exact = new Set(ignoreKeys.filter((k) => !k.endsWith("*")));
@@ -55,9 +55,12 @@ self.onmessage = (event) => {
     }
 
     const graph = new Graph({ multi: false, type: "directed" });
-    for (const entry of includedPackages) {
-      graph.addNode(entry.pkg.id, { x: Math.random() * 100, y: Math.random() * 100 });
-    }
+    includedPackages.forEach((entry, i) => {
+      const seed = initialPositions
+        ? { x: initialPositions[i * 2], y: initialPositions[i * 2 + 1] }
+        : { x: Math.random() * 100, y: Math.random() * 100 };
+      graph.addNode(entry.pkg.id, seed);
+    });
 
     const degrees = {};
     for (let i = 0; i < n; i++) {

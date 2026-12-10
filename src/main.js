@@ -71,7 +71,7 @@ async function fetchAllPackages() {
   return packages;
 }
 
-function runWorker(packages, threshold, topK, minTags, ignoreKeys, onMessage) {
+function runWorker(packages, threshold, topK, minTags, ignoreKeys, initialPositions, onMessage) {
   let terminate;
   const promise = new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
@@ -97,6 +97,7 @@ function runWorker(packages, threshold, topK, minTags, ignoreKeys, onMessage) {
       topK,
       minTags,
       ignoreKeys,
+      initialPositions,
     });
   });
   return { promise, terminate };
@@ -142,6 +143,7 @@ let nodeIds = [];
 let currentSearch = "";
 let cachedPackages = null;
 let activeRun = null;
+let lastPositions = null;
 let nodeDegrees = {};
 let nodeSizeScale = 1;
 
@@ -240,10 +242,13 @@ function updatePositions(positions) {
   renderer.refresh();
 }
 
-async function computeAndRender() {
+async function computeAndRender(resume = false) {
   if (!cachedPackages) return;
   if (activeRun) activeRun.terminate();
   const stopButton = document.getElementById("stop-button");
+  const resumeButton = document.getElementById("resume-button");
+  stopButton.hidden = false;
+  resumeButton.hidden = true;
   reloadButton.disabled = true;
   try {
     const threshold = Math.min(Math.max(Number(thresholdInput.value) || 0, 0), 1);
@@ -253,22 +258,32 @@ async function computeAndRender() {
     await waitForContainerHeight();
     let edgeCount = 0;
     let iteration = 0;
-    const run = runWorker(cachedPackages, threshold, topK, minTags, IGNORED_TAG_KEYS, async (message) => {
-      if (message.type === "graph") {
-        edgeCount = message.edges.length;
-        await initGraph(message);
-      } else if (message.type === "positions") {
-        iteration = message.iteration;
-        statusEl.textContent = `layout: ${iteration} iterations…`;
-        updatePositions(message.positions);
-      }
-    });
+    const run = runWorker(
+      cachedPackages,
+      threshold,
+      topK,
+      minTags,
+      IGNORED_TAG_KEYS,
+      resume ? lastPositions : null,
+      async (message) => {
+        if (message.type === "graph") {
+          edgeCount = message.edges.length;
+          await initGraph(message);
+        } else if (message.type === "positions") {
+          iteration = message.iteration;
+          lastPositions = message.positions;
+          statusEl.textContent = `layout: ${iteration} iterations…`;
+          updatePositions(message.positions);
+        }
+      },
+    );
     activeRun = run;
-    stopButton.hidden = false;
+    statusEl.textContent = resume ? "resuming layout…" : "computing similarity…";
     await run.promise;
     if (activeRun !== run) return;
     activeRun = null;
     stopButton.hidden = true;
+    resumeButton.hidden = !lastPositions;
     statusEl.textContent =
       `${nodeIds.length} packages, ${edgeCount} edges (stopped after ${iteration} iterations)`;
   } catch (err) {
@@ -283,6 +298,7 @@ async function computeAndRender() {
 async function load() {
   searchInput.value = "";
   currentSearch = "";
+  lastPositions = null;
   reloadButton.disabled = true;
   statusEl.textContent = "loading…";
   try {
@@ -325,6 +341,10 @@ nodesizeInput.addEventListener("input", () => {
 
 document.getElementById("stop-button").addEventListener("click", () => {
   if (activeRun) activeRun.terminate();
+});
+
+document.getElementById("resume-button").addEventListener("click", () => {
+  computeAndRender(true);
 });
 
 document.getElementById("relayout-button").addEventListener("click", () => {
