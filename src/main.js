@@ -149,16 +149,19 @@ let nodeSizeScale = 1;
 
 function applySearch() {
   if (!renderer) return;
-  const q = currentSearch.trim().toLowerCase();
-  renderer.setSetting("nodeReducer", (node, data) => {
-    if (!q) return data;
-    const searchText = renderer.getGraph().getNodeAttribute(node, "searchText");
-    if (!searchText.includes(q)) {
-      return { ...data, color: "#e8e8e8", label: "", zIndex: 0 };
-    }
-    return { ...data, zIndex: 1 };
-  });
+  renderer.refresh();
 }
+
+// Sigma v4 applies reducers from constructor options; this one reads the
+// live search state on every reduce pass.
+const searchNodeReducer = (node, data, attrs) => {
+  const q = currentSearch.trim().toLowerCase();
+  if (!q) return data;
+  if (!attrs.searchText.includes(q)) {
+    return { ...data, color: "#e8e8e8", label: "", zIndex: 0 };
+  }
+  return { ...data, zIndex: 1 };
+};
 
 async function waitForContainerHeight() {
   for (let i = 0; i < 60 && graphContainer.offsetHeight === 0; i++) {
@@ -232,12 +235,11 @@ async function initGraph({ ids, edges, degrees }) {
 
   if (renderer) renderer.kill();
   renderer = new Sigma(graph, graphContainer, {
-    enableNodeDrag: true,
-    renderEdgeLabels: false,
-    defaultEdgeColor: "#cccccc",
-    labelDensity: 0.3,
-    labelGridCellSize: 60,
-    labelRenderedSizeThreshold: 8,
+    settings: {
+      enableNodeDrag: true,
+    },
+    nodeReducer: searchNodeReducer,
+    dragPositionToAttributes: (position) => ({ x: position.x, y: position.y }),
   });
 
   renderer.on("enterNode", ({ node }) => {
@@ -266,6 +268,9 @@ async function initGraph({ ids, edges, degrees }) {
   renderer.on("nodeDragStart", ({ node }) => {
     pinnedNodes.add(node);
     tooltipEl.hidden = true;
+    // Freeze the coordinate frame so the dragged node visibly moves even if
+    // the layout is still running (autoRescale would re-fit around it).
+    renderer.setSetting("autoRescale", "once");
   });
   pinnedNodes = new Set();
 
