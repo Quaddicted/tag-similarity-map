@@ -325,6 +325,9 @@ async function computeAndRender(resume = false) {
     activeRun = null;
     stopButton.hidden = true;
     resumeButton.hidden = !lastPositions;
+    // Freeze the viewport frame so dragged nodes visibly move
+    // instead of being visually cancelled by auto-rescaling.
+    if (renderer) renderer.setSetting("autoRescale", "once");
     statusEl.textContent =
       `${nodeIds.length} packages, ${edgeCount} edges (stopped after ${iteration} iterations)`;
   } catch (err) {
